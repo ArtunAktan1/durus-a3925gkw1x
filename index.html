@@ -71,16 +71,15 @@ const ISARET = "DURUS-KAYDI-V1";
 window.ePostaAc = u => { location.href = u; };  // testte yakalanabilsin
 
 const D = JSON.parse(localStorage.getItem("durus") || '{"personel":"","testler":[]}');
-// Alıcı adres ve sorumlu listesi, Duruş Takip programının verdiği bağlantıdan gelir:
-//   .../#a=<e-posta>&s=Pano|Dizel Tesisat|...   (# sonrası sunucuya hiç gitmez; adres sayfada yazılı değildir)
+// Alıcı adres, Test Raporu Takip'in verdiği bağlantıdan gelir:
+//   .../#a=<e-posta>   (# sonrası sunucuya hiç gitmez; adres sayfada yazılı değildir)
 (() => {
   const p = new URLSearchParams(location.hash.slice(1));
   if (p.get("a")) D.alici = p.get("a").trim();
-  if (p.get("s")) D.sorumlular = p.get("s").split("|").map(x => x.trim()).filter(Boolean);
   if (location.hash) history.replaceState(null, "", location.pathname);
   localStorage.setItem("durus", JSON.stringify(D));
 })();
-const SORUMLULAR = D.sorumlular || [];
+const SORUMLULAR = ["Dizel", "Pano", "Sessiz", "Tedarikçi", "E.G Test", "ARGE", "SSH", "E.G Montaj", "Elektronik", "Kalite"];  // masaüstündeki durus.SORUMLULAR ile aynı
 const sakla = () => localStorage.setItem("durus", JSON.stringify(D));
 const $ = s => document.querySelector(s);
 const kimlik = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
