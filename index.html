@@ -71,6 +71,7 @@ const ISARET = "DURUS-KAYDI-V1";
 window.ePostaAc = u => { location.href = u; };  // testte yakalanabilsin
 
 const D = JSON.parse(localStorage.getItem("durus") || '{"personel":"","testler":[]}');
+D.arsiv = D.arsiv || [];  // gönderilen testler (en yenisi önce); PDF'i / e-postayı yeniden göndermek için
 // Alıcı adres, Test Raporu Takip'in verdiği bağlantıdan gelir:
 //   .../#a=<e-posta>   (# sonrası sunucuya hiç gitmez; adres sayfada yazılı değildir)
 (() => {
@@ -121,8 +122,22 @@ function testler() {
         <div class="alt">${kac(t.proje || "Proje yok")} · ${d} duruş · açıldı ${trTarih(t.tarih)}</div></div>`;
     }).join("") : `<div class="bos">Açık test yok.<br>Teste başlarken <b>Yeni test</b> ile açın.</div>`);
   document.querySelectorAll("[data-id]").forEach(k => k.onclick = () => git(test, k.dataset.id));
+  if (D.arsiv.length) $("#ekran").insertAdjacentHTML("beforeend",
+    `<button class="ikincil" id="arsivDugme" style="width:100%;margin-top:14px">Arşiv · gönderilen testler (${D.arsiv.length})</button>`);
+  if (D.arsiv.length) $("#arsivDugme").onclick = () => git(arsiv);
   $("#cubuk").innerHTML = `<button class="birincil" id="yeni">+ Yeni test</button>`;
   $("#yeni").onclick = () => git(testFormu, null);
+}
+
+function arsiv() {
+  $("#baslik").textContent = "Arşiv";
+  $("#ekran").innerHTML = `<div class="alt" style="margin:0 2px 10px">Gönderilen testler. Dokunup PDF'i paylaşabilir ya da
+    e-postayı yeniden açabilirsiniz.</div>` + D.arsiv.map(t =>
+    `<div class="kart tik" data-id="${t.id}"><div class="satir"><span class="baslik">${kac(t.jen || "Jeneratör seri no yok")}</span>
+      <span class="rozet bitti">Gönderildi</span></div>
+      <div class="alt">${kac(t.proje || "Proje yok")} · ${t.duruslar.length} duruş · gönderildi ${trTarih(t.gonderildi)}</div></div>`).join("");
+  document.querySelectorAll("[data-id]").forEach(k => k.onclick = () => git(paylas, k.dataset.id));
+  $("#cubuk").innerHTML = "";
 }
 
 // ---------------------------------------------------------------- 2) test bilgisi
@@ -212,26 +227,30 @@ function gonder(t) {
     `---${ISARET}---\n${JSON.stringify(kayit)}\n---SON---`;
   const konu = `Duruş kaydı - ${t.jen || "jeneratör ?"} - ${t.duruslar.length} duruş - ${trTarih(t.tarih)}`;
   window.ePostaAc(`mailto:${encodeURIComponent(D.alici)}?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent(govde)}`);
+  if (D.testler.includes(t)) {  // gönderilen test arşive düşer (en fazla 200 test saklanır)
+    D.testler = D.testler.filter(x => x !== t);
+    t.gonderildi = bugun();
+    D.arsiv = [t, ...D.arsiv].slice(0, 200);
+    sakla();
+  }
+  yigin = [[testler, []]];
   setTimeout(() => git(paylas, t.id), 800);
 }
 
 // ---------------------------------------------------------------- 6) PDF'i paylaş (e-posta gönderildikten sonra)
 function paylas(id) {
-  const t = D.testler.find(x => x.id === id);
+  const t = D.arsiv.find(x => x.id === id);
   if (!t) return geri();
-  $("#baslik").textContent = "Gönder";
-  $("#ekran").innerHTML = `<div class="kart"><p style="margin-top:0"><b>1.</b> Açılan e-postayı gönderin.</p>
-    <p><b>2.</b> Duruşların PDF'ini paylaşın: WhatsApp, Outlook, Gmail… kime gideceğini siz seçersiniz.</p>
+  $("#baslik").textContent = "Gönderildi";
+  $("#ekran").innerHTML = `<div class="kart"><p style="margin-top:0"><b>1.</b> Açılan e-postayı gönderin.
+    Test arşive alındı; e-posta gitmediyse aşağıdan yeniden açabilirsiniz.</p>
+    <p><b>2.</b> Duruşların PDF'ini paylaşın: BiP, WhatsApp, Outlook… kime gideceğini siz seçersiniz.</p>
     <button class="birincil" id="pdf" style="width:100%">PDF'i paylaş</button>
     <button class="ikincil" id="tekrar" style="width:100%;margin-top:10px">E-postayı tekrar aç</button></div>`;
-  $("#cubuk").innerHTML = `<button class="birincil" id="bitti">Bitti, testi kaldır</button>`;
+  $("#cubuk").innerHTML = `<button class="birincil" id="bitti">Tamam</button>`;
   $("#pdf").onclick = () => pdfPaylas(t).catch(e => e.name === "AbortError" || alert("PDF paylaşılamadı: " + e.message));
-  $("#tekrar").onclick = () => { yigin.pop(); gonder(t); };
-  $("#bitti").onclick = () => {
-    if (confirm("E-posta gönderildi mi?\n\nEvet derseniz test bu telefondan kaldırılır.")) {
-      D.testler = D.testler.filter(x => x !== t); sakla(); yigin = [[testler, []]]; ciz();
-    }
-  };
+  $("#tekrar").onclick = () => gonder(t);
+  $("#bitti").onclick = () => { yigin = [[testler, []]]; ciz(); };
 }
 
 async function pdfPaylas(t) {
