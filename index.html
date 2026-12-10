@@ -82,6 +82,8 @@ D.arsiv = D.arsiv || [];  // gönderilen testler (en yenisi önce); PDF'i / e-po
 })();
 const SORUMLULAR = ["Dizel", "Pano", "Sessiz", "Tedarikçi", "E.G Test", "ARGE", "SSH", "E.G Montaj", "Elektronik", "Kalite"];  // masaüstündeki durus.SORUMLULAR ile aynı
 const sakla = () => localStorage.setItem("durus", JSON.stringify(D));
+// Tarayıcı yer açmak için bu sayfanın verisini kendiliğinden silmesin (ad, e-posta, testler, arşiv)
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 const $ = s => document.querySelector(s);
 const kimlik = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const simdi = () => new Date().toTimeString().slice(0, 5);
@@ -111,7 +113,7 @@ $("#ayar").onclick = () => git(ayarlar);
 // ---------------------------------------------------------------- 1) testler
 function testler() {
   $("#baslik").textContent = "Duruş Takip";
-  if (!D.personel) return ayarlar(true);
+  if (!D.personel || !D.alici) return ayarlar(true);
   const acik = D.testler;
   $("#ekran").innerHTML = (acik.length ? `<div class="uyari">Gönderilmemiş ${acik.length} test var. Test bitince
       <b>Testi bitir ve gönder</b> deyin; gönderilene kadar kayıtlar yalnızca bu telefonda durur.</div>` : "") +
@@ -361,13 +363,15 @@ function pdfOlustur(t) {
 function ayarlar(ilk) {
   $("#baslik").textContent = "Ayarlar";
   $("#ekran").innerHTML = `<div class="kart">${ilk ? `<p class="alt" style="margin-top:0">Hoş geldiniz. Duruş kayıtlarında
-      "Tespit Eden Personel" olarak bu ad yazılır.</p>` : ""}
+      "Tespit Eden Personel" olarak bu ad yazılır. Bu bilgiler bir kez girilir, telefonda kalır.</p>` : ""}
     <label for="ad">Ad Soyad</label><input id="ad" value="${kac(D.personel)}" placeholder="Ad Soyad" autocomplete="name">
     <label for="alici">Kayıtların gideceği e-posta</label><input id="alici" type="email" value="${kac(D.alici || "")}"
       placeholder="ornek@sirket.com.tr" autocomplete="off"></div>`;
   $("#cubuk").innerHTML = `<button class="birincil" id="tamam">Kaydet</button>`;
-  $("#tamam").onclick = () => { const a = $("#ad").value.trim(); if (!a) return $("#ad").focus();
-    D.personel = a; D.alici = $("#alici").value.trim(); sakla(); if (ilk) ciz(); else geri(); };
+  $("#tamam").onclick = () => { const a = $("#ad").value.trim(), e = $("#alici").value.trim();
+    if (!a) return $("#ad").focus();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { alert("Kayıtların gideceği e-posta adresini yazın."); return $("#alici").focus(); }
+    D.personel = a; D.alici = e; sakla(); if (ilk) ciz(); else geri(); };
 }
 
 yigin = [[testler, []]]; ciz();
