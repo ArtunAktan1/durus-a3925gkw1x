@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a8152b">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Duruş Takip">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="ikon-192.png">
+<title>Duruş Takip</title>
+<!-- Taslak: veriler yalnızca bu telefonda (localStorage) durur; "Testi bitir ve gönder" personelin kendi
+     şirket e-postasıyla tek e-posta hazırlar. Dışarıdan hiçbir kaynak yüklenmez. -->
+<style>
+:root { --vurgu:#a8152b; --vurgu-acik:#f8e8ea; --zemin:#f3f3f5; --kart:#fff; --metin:#1d1d1f; --soluk:#6e6e73;
+        --cizgi:#dcdce0; --yesil:#1f7a3d; --turuncu:#b35c00; }
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--zemin); color:var(--metin); }
+header { position:sticky; top:0; z-index:2; background:var(--vurgu); color:#fff; padding:14px 16px;
+         display:flex; align-items:center; gap:10px; min-height:56px; }
+header h1 { font-size:18px; margin:0; flex:1; font-weight:600; }
+header button { background:none; border:0; color:#fff; font-size:16px; padding:6px 4px; }
+main { padding:12px 12px 110px; max-width:640px; margin:0 auto; }
+.kart { background:var(--kart); border-radius:12px; padding:14px; margin-bottom:10px; border:1px solid var(--cizgi); }
+.kart.tik { cursor:pointer; }
+.satir { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.baslik { font-weight:600; font-size:17px; }
+.alt { color:var(--soluk); font-size:14px; }
+.rozet { font-size:12px; font-weight:600; padding:3px 8px; border-radius:99px; white-space:nowrap; }
+.rozet.acik { background:#fff1e0; color:var(--turuncu); }
+.rozet.bitti { background:#e6f4ea; color:var(--yesil); }
+.uyari { background:#fff1e0; color:#6b3a00; border:1px solid #f3cf9f; border-radius:12px; padding:12px; margin-bottom:10px; font-size:14px; }
+.bos { text-align:center; color:var(--soluk); padding:40px 16px; }
+label { display:block; font-size:13px; font-weight:600; color:var(--soluk); margin:12px 0 4px; }
+input, select, textarea { width:100%; font:inherit; padding:11px 12px; border:1px solid var(--cizgi); border-radius:10px;
+         background:#fff; color:var(--metin); min-height:46px; }
+textarea { min-height:70px; resize:vertical; }
+input:focus, select:focus, textarea:focus { outline:2px solid var(--vurgu); border-color:transparent; }
+.ikili { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.saat { display:flex; gap:6px; }
+.saat button { flex:none; }
+button { font:inherit; border-radius:10px; min-height:46px; padding:0 14px; border:1px solid var(--cizgi);
+         background:#fff; color:var(--metin); }
+button.birincil { background:var(--vurgu); color:#fff; border-color:var(--vurgu); font-weight:600; }
+button.ikincil { color:var(--vurgu); border-color:var(--vurgu); font-weight:600; }
+button.tehlike { color:#b00020; border-color:transparent; background:none; }
+.sure { font-size:22px; font-weight:700; color:var(--vurgu); }
+.alt-cubuk { position:fixed; left:0; right:0; bottom:0; background:#fffffff0; border-top:1px solid var(--cizgi);
+         padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:10px; z-index:2; }
+.alt-cubuk button { flex:1; }
+.gizli { display:none !important; }
+h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--soluk); margin:18px 4px 8px; }
+</style>
+</head>
+<body>
+<header><button id="geri" class="gizli" aria-label="Geri">‹ Geri</button><h1 id="baslik">Duruş Takip</h1>
+  <button id="ayar" aria-label="Ayarlar">Ayarlar</button></header>
+<main id="ekran"></main>
+<div class="alt-cubuk" id="cubuk"></div>
+
+<script>
+"use strict";
+// Seçenekler masaüstü programdakiyle aynı (rapor_takip/durus.py)
+const TIPLER = ["Yazılım/Haberleşme","Boya","Su Girişi","Yağ/Su/Yakıt Kaçağı","Ürün/Donanım","Dokümantasyon",
+  "Kalite/Uygunsuzluk","Personel/Operasyon","Malzeme","Altyapı","Onay Bekleme","Diğer"];
+const ETKILER = ["Devam Edilebilir","Devam Edilemez"];
+const REWORK = ["MAJÖR","MİNÖR"];
+const ISARET = "DURUS-KAYDI-V1";
+window.ePostaAc = u => { location.href = u; };  // testte yakalanabilsin
+
+const D = JSON.parse(localStorage.getItem("durus") || '{"personel":"","testler":[]}');
+// Alıcı adres ve sorumlu listesi, Duruş Takip programının verdiği bağlantıdan gelir:
+//   .../#a=<e-posta>&s=Pano|Dizel Tesisat|...   (# sonrası sunucuya hiç gitmez; adres sayfada yazılı değildir)
+(() => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("a")) D.alici = p.get("a").trim();
+  if (p.get("s")) D.sorumlular = p.get("s").split("|").map(x => x.trim()).filter(Boolean);
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  localStorage.setItem("durus", JSON.stringify(D));
+})();
+const SORUMLULAR = D.sorumlular || [];
+const sakla = () => localStorage.setItem("durus", JSON.stringify(D));
+const $ = s => document.querySelector(s);
+const kimlik = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const simdi = () => new Date().toTimeString().slice(0, 5);
+const bugun = () => { const t = new Date(); return new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const trTarih = t => t ? t.split("-").reverse().join(".") : "";
+const kac = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function sure(b, e) {  // gün aşırı da: bitiş başlangıçtan küçükse ertesi gün
+  if (!b || !e) return null;
+  const dk = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+  let f = dk(e) - dk(b); if (f < 0) f += 1440; return f;
+}
+const secim = (ad, liste, v) => `<select id="${ad}"><option value="">Seçiniz</option>${liste.map(x =>
+  `<option ${x === v ? "selected" : ""}>${kac(x)}</option>`).join("")}</select>`;
+
+let yigin = [];
+function git(ekran, ...a) { yigin.push([ekran, a]); ciz(); }
+function geri() { yigin.pop(); ciz(); }
+function ciz() {
+  const [ekran, a] = yigin[yigin.length - 1];
+  $("#geri").classList.toggle("gizli", yigin.length < 2);
+  window.scrollTo(0, 0);
+  ekran(...a);
+}
+$("#geri").onclick = geri;
+$("#ayar").onclick = () => git(ayarlar);
+
+// ---------------------------------------------------------------- 1) testler
+function testler() {
+  $("#baslik").textContent = "Duruş Takip";
+  if (!D.personel) return ayarlar(true);
+  const acik = D.testler;
+  $("#ekran").innerHTML = (acik.length ? `<div class="uyari">Gönderilmemiş ${acik.length} test var. Test bitince
+      <b>Testi bitir ve gönder</b> deyin; gönderilene kadar kayıtlar yalnızca bu telefonda durur.</div>` : "") +
+    (acik.length ? acik.map(t => {
+      const d = t.duruslar.length, a = t.duruslar.filter(x => !x.bitis).length;
+      return `<div class="kart tik" data-id="${t.id}"><div class="satir"><span class="baslik">${kac(t.jen || "Jeneratör seri no yok")}</span>
+        ${a ? `<span class="rozet acik">${a} duruş sürüyor</span>` : ""}</div>
+        <div class="alt">${kac(t.proje || "Proje yok")} · ${d} duruş · açıldı ${trTarih(t.tarih)}</div></div>`;
+    }).join("") : `<div class="bos">Açık test yok.<br>Teste başlarken <b>Yeni test</b> ile açın.</div>`);
+  document.querySelectorAll("[data-id]").forEach(k => k.onclick = () => git(test, k.dataset.id));
+  $("#cubuk").innerHTML = `<button class="birincil" id="yeni">+ Yeni test</button>`;
+  $("#yeni").onclick = () => git(testFormu, null);
+}
+
+// ---------------------------------------------------------------- 2) test bilgisi
+function testFormu(id) {
+  const t = D.testler.find(x => x.id === id) || {proje:"", pano:"", jen:""};
+  $("#baslik").textContent = id ? "Test bilgisi" : "Yeni test";
+  $("#ekran").innerHTML = `<div class="kart">
+    <label for="proje">Proje Adı</label><input id="proje" value="${kac(t.proje)}" placeholder="Proje adı">
+    <label for="pano">Pano Seri No</label><input id="pano" value="${kac(t.pano)}" placeholder="Pano seri no">
+    <label for="jen">Jeneratör Seri No</label><input id="jen" value="${kac(t.jen)}" placeholder="Jeneratör seri no">
+    <label>Tespit Eden Personel</label><div class="alt">${kac(D.personel)} (Ayarlar'dan değişir)</div></div>`;
+  $("#cubuk").innerHTML = `<button class="birincil" id="tamam">${id ? "Kaydet" : "Testi aç"}</button>`;
+  $("#tamam").onclick = () => {
+    const v = {proje: $("#proje").value.trim(), pano: $("#pano").value.trim(), jen: $("#jen").value.trim()};
+    if (id) Object.assign(t, v);
+    else { const y = {id: kimlik(), tarih: bugun(), duruslar: [], ...v}; D.testler.unshift(y); yigin.pop(); sakla(); return git(test, y.id); }
+    sakla(); geri();
+  };
+}
+
+// ---------------------------------------------------------------- 3) test içi: duruşlar
+function test(id) {
+  const t = D.testler.find(x => x.id === id);
+  if (!t) return geri();
+  $("#baslik").textContent = t.jen || "Test";
+  $("#ekran").innerHTML = `<div class="kart tik" id="bilgi"><div class="satir"><span class="baslik">${kac(t.jen || "Jeneratör seri no yok")}</span>
+      <span class="alt">Düzenle ›</span></div><div class="alt">${kac(t.proje || "Proje yok")} · Pano ${kac(t.pano || "-")}</div></div>
+    <h2>Duruşlar (${t.duruslar.length})</h2>` +
+    (t.duruslar.length ? t.duruslar.map((d, i) => {
+      const s = sure(d.baslangic, d.bitis);
+      return `<div class="kart tik" data-i="${i}"><div class="satir"><span class="baslik">${i + 1}. ${kac(d.tip || "Tip seçilmedi")}</span>
+        <span class="rozet ${d.bitis ? "bitti" : "acik"}">${d.bitis ? s + " dk" : "Sürüyor"}</span></div>
+        <div class="alt">${d.baslangic || "--:--"} – ${d.bitis || "--:--"}${d.tanim ? " · " + kac(d.tanim) : ""}</div></div>`;
+    }).join("") : `<div class="bos">Henüz duruş yok.</div>`) +
+    `<button class="ikincil" id="baslat" style="width:100%">+ Duruş başlat (${simdi()})</button>`;
+  $("#bilgi").onclick = () => git(testFormu, id);
+  document.querySelectorAll("[data-i]").forEach(k => k.onclick = () => git(durusFormu, id, +k.dataset.i));
+  $("#baslat").onclick = () => { t.duruslar.push({tarih: bugun(), baslangic: simdi()}); sakla(); git(durusFormu, id, t.duruslar.length - 1); };
+  $("#cubuk").innerHTML = `<button class="birincil" id="gonder">Testi bitir ve gönder</button>`;
+  $("#gonder").onclick = () => gonder(t);
+}
+
+// ---------------------------------------------------------------- 4) duruş formu
+function durusFormu(id, i) {
+  const t = D.testler.find(x => x.id === id), d = t && t.duruslar[i];
+  if (!d) return geri();
+  $("#baslik").textContent = `${i + 1}. duruş`;
+  $("#ekran").innerHTML = `<div class="kart">
+    <div class="ikili"><div><label for="baslangic">Başlangıç</label><div class="saat"><input id="baslangic" type="time" value="${d.baslangic || ""}"></div></div>
+      <div><label for="bitis">Bitiş</label><div class="saat"><input id="bitis" type="time" value="${d.bitis || ""}"></div></div></div>
+    <label>Süre</label><div class="sure" id="sure"></div>
+    <label for="tip">Duruş Tipi</label>${secim("tip", TIPLER, d.tip)}
+    <div class="ikili"><div><label for="etki">Test Sürecine Etkisi</label>${secim("etki", ETKILER, d.etki)}</div>
+      <div><label for="rework">Rework Tipi</label>${secim("rework", REWORK, d.rework)}</div></div>
+    <label for="tanim">Uygunsuzluk Tanımı</label><textarea id="tanim">${kac(d.tanim)}</textarea>
+    <label for="neden">Ana Neden</label><textarea id="neden">${kac(d.neden)}</textarea>
+    <label for="aksiyon">Alınan Aksiyon</label><textarea id="aksiyon">${kac(d.aksiyon)}</textarea>
+    <label for="sorumlu">Sorumlu</label>${secim("sorumlu", SORUMLULAR, d.sorumlu)}
+    <label for="tamamlanma">Tamamlanma Tarihi</label><input id="tamamlanma" type="date" value="${d.tamamlanma || ""}">
+    <label for="aciklama">Açıklama (isteğe bağlı)</label><textarea id="aciklama">${kac(d.aciklama)}</textarea>
+    <button class="tehlike" id="sil" style="margin-top:14px">Bu duruşu sil</button></div>`;
+  const alanlar = ["baslangic","bitis","tip","etki","rework","tanim","neden","aksiyon","sorumlu","tamamlanma","aciklama"];
+  const oku = () => { alanlar.forEach(a => d[a] = $("#" + a).value.trim()); sakla(); };
+  const goster = () => { const s = sure($("#baslangic").value, $("#bitis").value);
+    $("#sure").textContent = s === null ? "–" : `${s} dk`;
+    $("#bitir").classList.toggle("gizli", !!$("#bitis").value); };
+  $("#cubuk").innerHTML = `<button class="ikincil" id="bitir">Bitir · ${simdi()}</button><button class="birincil" id="kaydet">Kaydet</button>`;
+  alanlar.forEach(a => $("#" + a).addEventListener("input", () => { oku(); goster(); }));
+  $("#bitir").onclick = () => { $("#bitis").value = simdi(); oku(); goster(); };
+  $("#kaydet").onclick = () => { oku(); geri(); };
+  $("#sil").onclick = () => { if (confirm("Bu duruş silinsin mi?")) { t.duruslar.splice(i, 1); sakla(); geri(); } };
+  goster();
+}
+
+// ---------------------------------------------------------------- 5) gönder
+function gonder(t) {
+  if (!t.duruslar.length) return alert("Bu testte duruş yok; gönderilecek bir şey yok.");
+  const acik = t.duruslar.filter(d => !d.bitis).length;
+  if (acik && !confirm(`${acik} duruşun bitiş saati girilmedi. Yine de gönderilsin mi?`)) return;
+  if (!D.alici) { alert("Önce Ayarlar'dan kayıtların gideceği e-posta adresini yazın."); return git(ayarlar); }
+  const kayit = {isaret: ISARET, id: t.id, personel: D.personel, tarih: t.tarih, proje: t.proje, pano: t.pano, jen: t.jen,
+                 duruslar: t.duruslar.map(d => ({...d, sure: sure(d.baslangic, d.bitis)}))};
+  const okunur = t.duruslar.map((d, i) => `${i + 1}) ${d.baslangic || "--:--"}–${d.bitis || "--:--"} ` +
+    `${d.tip || ""} ${d.tanim ? "- " + d.tanim : ""}`).join("\n");
+  const govde = `Duruş kaydı (programa otomatik aktarılır, lütfen aşağıyı değiştirmeyin)\n\n` +
+    `Proje: ${t.proje}\nPano: ${t.pano}\nJeneratör: ${t.jen}\nPersonel: ${D.personel}\n\n${okunur}\n\n` +
+    `---${ISARET}---\n${JSON.stringify(kayit)}\n---SON---`;
+  const konu = `Duruş kaydı - ${t.jen || "jeneratör ?"} - ${t.duruslar.length} duruş - ${trTarih(t.tarih)}`;
+  window.ePostaAc(`mailto:${encodeURIComponent(D.alici)}?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent(govde)}`);
+  setTimeout(() => {
+    if (confirm("E-posta gönderildi mi?\n\nEvet derseniz test bu telefondan kaldırılır.")) {
+      D.testler = D.testler.filter(x => x !== t); sakla(); yigin = [[testler, []]]; ciz();
+    }
+  }, 800);
+}
+
+// ---------------------------------------------------------------- ayarlar
+function ayarlar(ilk) {
+  $("#baslik").textContent = "Ayarlar";
+  $("#ekran").innerHTML = `<div class="kart">${ilk ? `<p class="alt" style="margin-top:0">Hoş geldiniz. Duruş kayıtlarında
+      "Tespit Eden Personel" olarak bu ad yazılır.</p>` : ""}
+    <label for="ad">Ad Soyad</label><input id="ad" value="${kac(D.personel)}" placeholder="Ad Soyad" autocomplete="name">
+    <label for="alici">Kayıtların gideceği e-posta</label><input id="alici" type="email" value="${kac(D.alici || "")}"
+      placeholder="ornek@sirket.com.tr" autocomplete="off"></div>`;
+  $("#cubuk").innerHTML = `<button class="birincil" id="tamam">Kaydet</button>`;
+  $("#tamam").onclick = () => { const a = $("#ad").value.trim(); if (!a) return $("#ad").focus();
+    D.personel = a; D.alici = $("#alici").value.trim(); sakla(); if (ilk) ciz(); else geri(); };
+}
+
+yigin = [[testler, []]]; ciz();
+// İnternetsiz açılabilsin: sayfa ilk açılışta telefona kaydedilir (yalnızca HTTPS'te çalışır)
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
