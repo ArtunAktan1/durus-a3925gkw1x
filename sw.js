@@ -1,6 +1,6 @@
 // Duruş Takip telefon formu: dosyalar telefona kaydedilir, internetsiz açılır.
 // Yeni sürüm yayınlanınca SURUM değiştirilir; telefon internete çıkınca yeni dosyaları alır.
-const SURUM = "durus-1";
+const SURUM = "durus-2";
 const DOSYALAR = ["./", "index.html", "manifest.webmanifest", "ikon-192.png", "ikon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks =>
