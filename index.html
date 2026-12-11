@@ -2,6 +2,9 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<!-- Tarayıcı kilidi: bu sayfa hiçbir yere veri gönderemez (connect-src 'none', form-action 'none');
+     yalnızca kendi dosyalarını yükler. Veri telefondan yalnızca personelin gönderdiği e-postayla çıkar. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#a8152b">
 <meta name="robots" content="noindex, nofollow">
