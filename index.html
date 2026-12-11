@@ -71,7 +71,7 @@ const ISARET = "DURUS-KAYDI-V1";
 window.ePostaAc = u => { location.href = u; };  // testte yakalanabilsin
 
 const D = JSON.parse(localStorage.getItem("durus") || '{"personel":"","testler":[]}');
-D.arsiv = D.arsiv || [];  // gönderilen testler (en yenisi önce); PDF'i / e-postayı yeniden göndermek için
+D.arsiv = D.arsiv || [];  // gönderilen testler (en yenisi önce); e-postayı yeniden göndermek için
 // Alıcı adres, Test Raporu Takip'in verdiği bağlantıdan gelir:
 //   .../#a=<e-posta>   (# sonrası sunucuya hiç gitmez; adres sayfada yazılı değildir)
 (() => {
@@ -133,8 +133,8 @@ function testler() {
 
 function arsiv() {
   $("#baslik").textContent = "Arşiv";
-  $("#ekran").innerHTML = `<div class="alt" style="margin:0 2px 10px">Gönderilen testler. Dokunup PDF'i paylaşabilir ya da
-    e-postayı yeniden açabilirsiniz.</div>` + D.arsiv.map(t =>
+  $("#ekran").innerHTML = `<div class="alt" style="margin:0 2px 10px">Gönderilen testler. Dokunup e-postayı yeniden
+    açabilirsiniz.</div>` + D.arsiv.map(t =>
     `<div class="kart tik" data-id="${t.id}"><div class="satir"><span class="baslik">${kac(t.jen || "Jeneratör seri no yok")}</span>
       <span class="rozet bitti">Gönderildi</span></div>
       <div class="alt">${kac(t.proje || "Proje yok")} · ${t.duruslar.length} duruş · gönderildi ${trTarih(t.gonderildi)}</div></div>`).join("");
@@ -239,124 +239,17 @@ function gonder(t) {
   setTimeout(() => git(paylas, t.id), 800);
 }
 
-// ---------------------------------------------------------------- 6) PDF'i paylaş (e-posta gönderildikten sonra)
+// ---------------------------------------------------------------- 6) gönderildi (test arşive alındı)
 function paylas(id) {
   const t = D.arsiv.find(x => x.id === id);
   if (!t) return geri();
   $("#baslik").textContent = "Gönderildi";
-  $("#ekran").innerHTML = `<div class="kart"><p style="margin-top:0"><b>1.</b> Açılan e-postayı gönderin.
+  $("#ekran").innerHTML = `<div class="kart"><p style="margin-top:0">Açılan e-postayı gönderin.
     Test arşive alındı; e-posta gitmediyse aşağıdan yeniden açabilirsiniz.</p>
-    <p><b>2.</b> Duruşların PDF'ini paylaşın: BiP, WhatsApp, Outlook… kime gideceğini siz seçersiniz.</p>
-    <button class="birincil" id="pdf" style="width:100%">PDF'i paylaş</button>
-    <button class="ikincil" id="tekrar" style="width:100%;margin-top:10px">E-postayı tekrar aç</button></div>`;
+    <button class="ikincil" id="tekrar" style="width:100%">E-postayı tekrar aç</button></div>`;
   $("#cubuk").innerHTML = `<button class="birincil" id="bitti">Tamam</button>`;
-  $("#pdf").onclick = () => pdfPaylas(t).catch(e => e.name === "AbortError" || alert("PDF paylaşılamadı: " + e.message));
   $("#tekrar").onclick = () => gonder(t);
   $("#bitti").onclick = () => { yigin = [[testler, []]]; ciz(); };
-}
-
-async function pdfPaylas(t) {
-  const ad = `Durus_${(t.jen || "test").replace(/[^\wğüşıöçĞÜŞİÖÇ-]+/g, "_")}_${trTarih(t.tarih)}.pdf`;
-  const dosya = new File([pdfOlustur(t)], ad, {type: "application/pdf"});
-  if (navigator.canShare && navigator.canShare({files: [dosya]})) {
-    return navigator.share({files: [dosya], title: ad});
-  }
-  // Paylaşma desteklenmiyorsa (eski telefon): PDF indirilir, personel elle ekler
-  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(dosya), download: ad});
-  document.body.appendChild(a); a.click(); a.remove();
-  alert("Bu telefon doğrudan paylaşmayı desteklemiyor; PDF İndirilenler'e kaydedildi.");
-}
-
-// PDF'i kütüphanesiz üretir: sayfalar tuvale çizilir (telefonun yazı tipi: Türkçe harfler sorunsuz),
-// her sayfa JPEG olarak A4 yatay PDF sayfasına konur. shortcut: metin seçilemez; gerekirse jsPDF + yazı tipi.
-const PDF_SUTUNLAR = [["#", 36], ["Tarih", 104], ["Başlangıç", 100], ["Bitiş", 70], ["Süre (dk)", 66],
-  ["Duruş Tipi", 140], ["Etkisi", 110], ["Rework", 84], ["Uygunsuzluk Tanımı", 186], ["Ana Neden", 166],
-  ["Alınan Aksiyon", 166], ["Sorumlu", 110], ["Tamamlanma", 124], ["Açıklama", 0]];
-function pdfSayfalari(t) {
-  const G = 1684, Y = 1190, K = 48, YAZI = "-apple-system, Roboto, 'Segoe UI', Arial, sans-serif";
-  const genis = PDF_SUTUNLAR.map(([, w]) => w || G - 2 * K - PDF_SUTUNLAR.reduce((s, [, x]) => s + x, 0));
-  const sayfalar = [];
-  let c, x;
-  const satirla = (metin, w) => {  // kelime kelime, sığmayan uzun kelimeyi harf harf böler
-    const sonuc = [];
-    for (const par of String(metin ?? "").split("\n")) {
-      let s = "";
-      for (const k of par.split(/\s+/).filter(Boolean)) {
-        let aday = s ? s + " " + k : k;
-        if (x.measureText(aday).width <= w) { s = aday; continue; }
-        if (s) sonuc.push(s);
-        s = "";
-        for (const h of k) { if (x.measureText(s + h).width > w && s) { sonuc.push(s); s = ""; } s += h; }
-      }
-      sonuc.push(s);
-    }
-    return sonuc;
-  };
-  const yeniSayfa = () => {
-    c = document.createElement("canvas"); c.width = G; c.height = Y; x = c.getContext("2d");
-    x.fillStyle = "#fff"; x.fillRect(0, 0, G, Y); sayfalar.push(c);
-    x.fillStyle = "#a8152b"; x.font = `bold 34px ${YAZI}`; x.fillText("Duruş Bildirimi", K, K + 30);
-    x.fillStyle = "#1d1d1f"; x.font = `20px ${YAZI}`;
-    x.fillText([`Proje: ${t.proje || "-"}`, `Pano: ${t.pano || "-"}`, `Jeneratör: ${t.jen || "-"}`,
-                `Personel: ${D.personel || "-"}`, `Test: ${trTarih(t.tarih)}`].join("    "), K, K + 66);
-    return baslik(K + 90);
-  };
-  const hucreler = (degerler, y, kalin) => {
-    x.font = `${kalin ? "bold " : ""}17px ${YAZI}`;
-    const satirlar = degerler.map((v, i) => satirla(v, genis[i] - 12));
-    const h = Math.max(...satirlar.map(s => s.length)) * 22 + 12;
-    return [satirlar, h];
-  };
-  const ciz_ = (satirlar, y, h, zemin) => {
-    let sol = K;
-    if (zemin) { x.fillStyle = zemin; x.fillRect(K, y, G - 2 * K, h); }
-    x.strokeStyle = "#c8c8cc"; x.lineWidth = 1;
-    satirlar.forEach((s, i) => {
-      x.strokeRect(sol, y, genis[i], h);
-      x.fillStyle = zemin === "#a8152b" ? "#fff" : "#1d1d1f";
-      s.forEach((m, j) => x.fillText(m, sol + 6, y + 24 + j * 22));
-      sol += genis[i];
-    });
-    return y + h;
-  };
-  const baslik = y => { const [s, h] = hucreler(PDF_SUTUNLAR.map(([a]) => a), y, true); return ciz_(s, y, h, "#a8152b"); };
-  let y = yeniSayfa(), toplam = 0;
-  t.duruslar.forEach((d, i) => {
-    const s = sure(d.baslangic, d.bitis); toplam += s || 0;
-    const deger = [i + 1, trTarih(d.tarih), d.baslangic, d.bitis, s ?? "", d.tip, d.etki, d.rework, d.tanim,
-                   d.neden, d.aksiyon, d.sorumlu, trTarih(d.tamamlanma), d.aciklama];
-    let [sat, h] = hucreler(deger, y, false);
-    if (y + h > Y - K - 30) { y = yeniSayfa(); x.font = `17px ${YAZI}`; }
-    y = ciz_(sat, y, h, i % 2 ? "#f6f6f8" : null);
-  });
-  x.font = `bold 18px ${YAZI}`; x.fillStyle = "#1d1d1f";
-  x.fillText(`${t.duruslar.length} duruş · toplam ${toplam} dk`, K, Math.min(y + 30, Y - K));
-  return sayfalar;
-}
-function pdfOlustur(t) {
-  const sayfalar = pdfSayfalari(t), parca = [], ofset = [];
-  let boy = 0;
-  const yaz = v => { const b = typeof v === "string" ? new TextEncoder().encode(v) : v; parca.push(b); boy += b.length; };
-  const nesne = (no, govde, akis) => {
-    ofset[no] = boy; yaz(`${no} 0 obj\n${govde}\n`);
-    if (akis) { yaz("stream\n"); yaz(akis); yaz("\nendstream\n"); }
-    yaz("endobj\n");
-  };
-  yaz("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-  const n = sayfalar.length, kids = sayfalar.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
-  nesne(1, "<< /Type /Catalog /Pages 2 0 R >>");
-  nesne(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
-  sayfalar.forEach((c, i) => {
-    const s = 3 + i * 3, jpeg = Uint8Array.from(atob(c.toDataURL("image/jpeg", 0.85).split(",")[1]), h => h.charCodeAt(0));
-    const icerik = new TextEncoder().encode("q 842 0 0 595 0 0 cm /Im0 Do Q");
-    nesne(s, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im0 ${s + 2} 0 R >> >> /Contents ${s + 1} 0 R >>`);
-    nesne(s + 1, `<< /Length ${icerik.length} >>`, icerik);
-    nesne(s + 2, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
-  });
-  const xref = boy, adet = 3 + n * 3;
-  yaz(`xref\n0 ${adet}\n0000000000 65535 f \n` + ofset.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join(""));
-  yaz(`trailer\n<< /Size ${adet} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  return new Blob(parca, {type: "application/pdf"});
 }
 
 // ---------------------------------------------------------------- ayarlar
